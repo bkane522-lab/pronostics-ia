@@ -34,7 +34,7 @@ async function footballDataFetch(path) {
 
   let res;
   try {
-    res = await fetch(url, { headers: { "X-Auth-Token": apiKey } });
+    res = await fetch(url, { headers: { "X-Auth-Token": apiKey }, signal: AbortSignal.timeout(10000) });
   } catch (e) {
     const err = new Error("Impossible de joindre football-data.org (réseau).");
     err.code = "NETWORK_ERROR";
@@ -48,6 +48,7 @@ async function footballDataFetch(path) {
     throw err;
   }
   const json = await res.json();
+  json.retrievedAt = new Date().toISOString();
   cacheSet(url, json);
   return json;
 }
@@ -62,7 +63,7 @@ function statusToLabel(status) {
 }
 
 function mapFixtureRow(m) {
-  const date = m.utcDate ? m.utcDate.slice(0, 10) : "";
+  const date = m.utcDate || "";
   const round = m.matchday ? "Journée " + m.matchday : "";
   const home = m.homeTeam && (m.homeTeam.shortName || m.homeTeam.name) ? (m.homeTeam.shortName || m.homeTeam.name) : "?";
   const away = m.awayTeam && (m.awayTeam.shortName || m.awayTeam.name) ? (m.awayTeam.shortName || m.awayTeam.name) : "?";
@@ -80,7 +81,9 @@ async function getSeasonFixtures(leagueCode) {
   // cours par défaut sur cet endpoint, ce qui règle le blocage qu'on avait
   // avec API-Football (accès saison en cours = payant chez eux).
   const json = await footballDataFetch("/competitions/" + leagueCode + "/matches");
-  return (json.matches || []).map(mapFixtureRow);
+  const fixtures = (json.matches || []).map(mapFixtureRow);
+  fixtures.retrievedAt = json.retrievedAt;
+  return fixtures;
 }
 
 // Fonctions pures (pas d'appel réseau) : on leur passe la liste déjà
@@ -93,9 +96,9 @@ function filterRecentFixtures(allFixtures, count) {
     .reverse();
 }
 
-function filterUpcomingFixtures(allFixtures, count) {
+function filterUpcomingFixtures(allFixtures, count, now = Date.now()) {
   return allFixtures
-    .filter(f => !f.finished)
+    .filter(f => ["SCHEDULED", "TIMED"].includes(f.status) && Number.isFinite(Date.parse(f.date)) && Date.parse(f.date) > now)
     .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0))
     .slice(0, count || 15);
 }

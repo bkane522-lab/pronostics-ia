@@ -1,5 +1,5 @@
 const { verifyLicense, freeAnalysis } = require('../lib/license');
-const VERSION = "V15_TWIN_LINEUP_TRACK";
+const VERSION = "V18_COMPACT_FRESHNESS";
 
 const { LEAGUES, DEFAULT_LEAGUE, findLeague } = require("./leagues");
 const {
@@ -1151,6 +1151,8 @@ function dashboardResponse(ctx) {
     league: ctx.league.slug,
     league_label: ctx.league.label,
     data_version: ctx.dataVersion,
+    source: ctx.league.live ? "football-data.org" : "Données statiques",
+    retrieved_at: ctx.retrievedAt || null,
     data_loaded: ctx.loadError ? false : true,
     load_error: ctx.loadError,
     results_count: ctx.RESULTS.length,
@@ -1316,6 +1318,7 @@ async function loadContext(leagueSlug) {
       league,
       loadError: "",
       dataVersion: league.slug + "_SAISON_ACTUELLE_LIVE",
+      retrievedAt: seasonFixtures.retrievedAt || null,
       GROUPS,
       RESULTS,
       UPCOMING,
@@ -1377,9 +1380,7 @@ module.exports = async function handler(req, res) {
     const ctx = await loadContext(leagueSlug);
 
     if (ctx.loadError) {
-      return res.status(200).json(
-        errorResponse("Chargement des données impossible (" + ctx.league.label + ") : " + ctx.loadError, leagueSlug)
-      );
+      return res.status(503).json({ error: "Données football temporairement indisponibles. Réessaie dans quelques instants." });
     }
 
     const parsed = parseMatch(body.match);
@@ -1399,6 +1400,6 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json(protect(upcomingResponse(a, b, ctx)));
   } catch (e) {
-    return res.status(200).json(errorResponse(e.message));
+    return res.status(500).json({ error: "Analyse temporairement indisponible. Réessaie dans quelques instants." });
   }
 };
