@@ -1,3 +1,4 @@
+const { verifyLicense, freeAnalysis } = require('../lib/license');
 const VERSION = "V15_TWIN_LINEUP_TRACK";
 
 const { LEAGUES, DEFAULT_LEAGUE, findLeague } = require("./leagues");
@@ -1336,6 +1337,7 @@ async function loadContext(leagueSlug) {
 module.exports = async function handler(req, res) {
   try {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
     const url = new URL(req.url || "/api/chat", "https://pronostics-ia.local");
 
     if (req.method === "GET") {
@@ -1364,6 +1366,13 @@ module.exports = async function handler(req, res) {
     }
 
     const body = parseBody(req);
+    let pro = false;
+    if (body.licenseKey || body.license_key) {
+      const license = await verifyLicense(body);
+      if (!license.valid) return res.status(license.status).json({ error: license.error, access: 'free' });
+      pro = true;
+    }
+    const protect = data => pro ? { ...data, access: 'pro' } : freeAnalysis(data);
     const leagueSlug = body.league || DEFAULT_LEAGUE;
     const ctx = await loadContext(leagueSlug);
 
@@ -1385,10 +1394,10 @@ module.exports = async function handler(req, res) {
 
     const completed = findCompleted(a, b, ctx);
     if (completed) {
-      return res.status(200).json(completedResponse(a, b, completed, ctx));
+      return res.status(200).json(protect(completedResponse(a, b, completed, ctx)));
     }
 
-    return res.status(200).json(upcomingResponse(a, b, ctx));
+    return res.status(200).json(protect(upcomingResponse(a, b, ctx)));
   } catch (e) {
     return res.status(200).json(errorResponse(e.message));
   }
