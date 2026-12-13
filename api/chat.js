@@ -1,5 +1,7 @@
 const { verifyLicense, freeAnalysis } = require('../lib/license');
-const VERSION = "V18_COMPACT_FRESHNESS";
+const VERSION = "V19_PUBLIC_LEDGER";
+const {forecast: probabilityForecast} = require('../lib/probabilities');
+const {recordForecast} = require('../lib/ledger');
 
 const { LEAGUES, DEFAULT_LEAGUE, findLeague } = require("./leagues");
 const {
@@ -110,11 +112,11 @@ function canon(name, ctx) {
 }
 
 function makeMatch(row) {
-  return { date: row[0], group: row[1], home: row[2], away: row[3], hg: row[4], ag: row[5], homeCrest: row[6] || "", awayCrest: row[7] || "" };
+  return { date: row[0], group: row[1], home: row[2], away: row[3], hg: row[4], ag: row[5], homeCrest: row[6] || "", awayCrest: row[7] || "", fixture_id: row[8] || null };
 }
 
 function makeUpcoming(row) {
-  return { date: row[0], group: row[1], home: row[2], away: row[3], status: row[4] || "À venir", homeCrest: row[5] || "", awayCrest: row[6] || "" };
+  return { date: row[0], group: row[1], home: row[2], away: row[3], status: row[4] || "À venir", homeCrest: row[5] || "", awayCrest: row[6] || "", fixture_id: row[7] || null };
 }
 
 function findGroup(a, b, ctx) {
@@ -1037,6 +1039,21 @@ function upcomingResponse(a, b, ctx) {
   const ka = knowledgeForTeam(a, ctx);
   const kb = knowledgeForTeam(b, ctx);
   const p = makePrediction(a, b, sa, sb, ka, kb, ctx);
+  const forecast = probabilityForecast(sa, sb);
+  if (forecast) {
+    const [home,draw,away] = forecast.probabilities.map(x => x*100);
+    p.probabilities = {home,draw,away};
+    p.match_pulse = {home,draw,away};
+    p.simulation_base = {home,draw,away,teamA:a,teamB:b};
+    p.result = forecast.choice;
+    p.winner = forecast.choice === '1' ? a : forecast.choice === '2' ? b : 'Match nul';
+    p.confResult = Math.max(home,draw,away);
+    p.doubleChance = home >= away ? '1X' : 'X2';
+    p.confDouble = Math.max(home+draw,away+draw);
+    p.best = 'Estimation 1X2 : ' + p.winner;
+    p.verdict = forecast.method + ' Le résultat reste incertain.';
+    p.mode = 'Poisson · expérimental';
+  }
   const classement = tableText(group, ctx);
 
   const editorialContext = ka || kb
@@ -1046,6 +1063,7 @@ function upcomingResponse(a, b, ctx) {
   return {
     match: a + " - " + b,
     competition: "Match à venir / statistiques — " + ctx.league.label,
+    forecast,
     date_info: group || ctx.league.label,
     is_world_cup: !ctx.league.live,
     group,
@@ -1241,7 +1259,7 @@ async function loadContext(leagueSlug) {
         b.teams.forEach(t => STANDINGS_MAP.set(clean(t.team), t));
       });
 
-      const RESULTS = recent.map(f => [f.date, f.round, f.home, f.away, f.hg, f.ag, f.homeCrest, f.awayCrest]);
+      const RESULTS = recent.map(f => [f.date, f.round, f.home, f.away, f.hg, f.ag, f.homeCrest, f.awayCrest, f.id]);
 
       return {
         league,
@@ -1311,14 +1329,17 @@ async function loadContext(leagueSlug) {
       b.teams.forEach(t => STANDINGS_MAP.set(clean(t.team), t));
     });
 
-    const RESULTS = recent.map(f => [f.date, f.round, f.home, f.away, f.hg, f.ag, f.homeCrest, f.awayCrest]);
-    const UPCOMING = upcoming.map(f => [f.date, f.round, f.home, f.away, statusToLabel(f.status), f.homeCrest, f.awayCrest]);
+    const RESULTS = recent.map(f => [f.date, f.round, f.home, f.away, f.hg, f.ag, f.homeCrest, f.awayCrest, f.id]);
+    const UPCOMING = upcoming.map(f => [f.date, f.round, f.home, f.away, statusToLabel(f.status), f.homeCrest, f.awayCrest, f.id]);
 
     return {
       league,
       loadError: "",
       dataVersion: league.slug + "_SAISON_ACTUELLE_LIVE",
       retrievedAt: seasonFixtures.retrievedAt || null,
+      forecastReceivedAt: standingsBlocks.retrievedAt && seasonFixtures.retrievedAt
+        ? new Date(Math.min(Date.parse(standingsBlocks.retrievedAt),Date.parse(seasonFixtures.retrievedAt))).toISOString() : null,
+      fixtures: seasonFixtures,
       GROUPS,
       RESULTS,
       UPCOMING,
@@ -1390,15 +1411,33 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    const a = canon(parsed.aRaw, ctx);
-    const b = canon(parsed.bRaw, ctx);
+    let a = canon(parsed.aRaw, ctx);
+    let b = canon(parsed.bRaw, ctx);
+    const fixtures = ctx.fixtures || [];
+    let fixture = null;
+    if (body.fixture_id !== undefined && body.fixture_id !== null) {
+      fixture = fixtures.find(f => f.id === Number(body.fixture_id));
+      if (!fixture) return res.status(400).json({error:'Match introuvable dans ce championnat.'});
+      a = fixture.home; b = fixture.away;
+    } else {
+      fixture = fixtures.find(f => ['SCHEDULED','TIMED'].includes(f.status) && Date.parse(f.date)>Date.now()
+        && clean(canon(f.home,ctx)) === clean(a) && clean(canon(f.away,ctx)) === clean(b));
+    }
 
-    const completed = findCompleted(a, b, ctx);
+    const completed = fixture && fixture.finished
+      ? {date:fixture.date,group:fixture.round,home:fixture.home,away:fixture.away,hg:fixture.hg,ag:fixture.ag}
+      : fixture ? null : findCompleted(a, b, ctx);
     if (completed) {
       return res.status(200).json(protect(completedResponse(a, b, completed, ctx)));
     }
 
-    return res.status(200).json(protect(upcomingResponse(a, b, ctx)));
+    const data = upcomingResponse(a, b, ctx);
+    if (!data.forecast || !fixture) data.ledger = {state:'not_eligible'};
+    else {
+      try { data.ledger = await recordForecast(fixture,data.forecast,ctx.league.slug,ctx.forecastReceivedAt); }
+      catch (_) { data.ledger = {state:'unavailable'}; }
+    }
+    return res.status(200).json(protect(data));
   } catch (e) {
     return res.status(500).json({ error: "Analyse temporairement indisponible. Réessaie dans quelques instants." });
   }

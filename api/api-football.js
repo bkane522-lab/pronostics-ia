@@ -73,7 +73,10 @@ function mapFixtureRow(m) {
   const hg = m.score && m.score.fullTime ? m.score.fullTime.home : null;
   const ag = m.score && m.score.fullTime ? m.score.fullTime.away : null;
   const finished = status === "FINISHED";
-  return { date, round, home, away, homeCrest, awayCrest, status, hg, ag, finished };
+  return { id: m.id, date, round, home, away, homeCrest, awayCrest, status, hg, ag, finished,
+    duration: m.score && m.score.duration,
+    regularHg: m.score && m.score.regularTime ? m.score.regularTime.home : null,
+    regularAg: m.score && m.score.regularTime ? m.score.regularTime.away : null };
 }
 
 async function getSeasonFixtures(leagueCode) {
@@ -108,7 +111,7 @@ async function getStandings(leagueCode) {
   const competitionName = json.competition && json.competition.name ? json.competition.name : "Classement";
   const totalTable = (json.standings || []).find(s => s.type === "TOTAL");
   if (!totalTable) return [];
-  return [{
+  const blocks = [{
     label: competitionName,
     teams: (totalTable.table || []).map(row => ({
       team: row.team.shortName || row.team.name,
@@ -123,6 +126,8 @@ async function getStandings(leagueCode) {
       points: row.points
     }))
   }];
+  blocks.retrievedAt = json.retrievedAt;
+  return blocks;
 }
 
 module.exports = { getSeasonFixtures, filterRecentFixtures, filterUpcomingFixtures, getStandings, statusToLabel };
