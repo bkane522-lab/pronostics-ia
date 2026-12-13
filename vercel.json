@@ -14,6 +14,14 @@
       "use": "@vercel/node"
     },
     {
+      "src": "api/ledger.js",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "api/ledger-sync.js",
+      "use": "@vercel/node"
+    },
+    {
       "src": "public/**",
       "use": "@vercel/static"
     }
@@ -32,8 +40,22 @@
       "dest": "/api/pro-config.js"
     },
     {
+      "src": "/api/ledger",
+      "dest": "/api/ledger.js"
+    },
+    {
+      "src": "/api/ledger-sync",
+      "dest": "/api/ledger-sync.js"
+    },
+    {
       "src": "/(.*)",
       "dest": "/public/$1"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/ledger-sync",
+      "schedule": "0 6 * * *"
     }
   ]
 }
