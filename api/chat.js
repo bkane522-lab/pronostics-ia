@@ -1,5 +1,6 @@
 const { verifyLicense, freeAnalysis } = require('../lib/license');
-const VERSION = "V19_PUBLIC_LEDGER";
+const VERSION = "V19_2_DATA_TRANSPARENCY";
+const {buildDataContext}=require('../lib/data-context');
 const {forecast: probabilityForecast} = require('../lib/probabilities');
 const {recordForecast} = require('../lib/ledger');
 
@@ -1045,6 +1046,7 @@ function upcomingResponse(a, b, ctx) {
     p.probabilities = {home,draw,away};
     p.match_pulse = {home,draw,away};
     p.simulation_base = {home,draw,away,teamA:a,teamB:b};
+    p.fair_odds = {home:home>0?Number((100/home).toFixed(2)):null,draw:draw>0?Number((100/draw).toFixed(2)):null,away:away>0?Number((100/away).toFixed(2)):null};
     p.result = forecast.choice;
     p.winner = forecast.choice === '1' ? a : forecast.choice === '2' ? b : 'Match nul';
     p.confResult = Math.max(home,draw,away);
@@ -1064,6 +1066,11 @@ function upcomingResponse(a, b, ctx) {
     match: a + " - " + b,
     competition: "Match à venir / statistiques — " + ctx.league.label,
     forecast,
+    data_context: buildDataContext({home:a,away:b,statsHome:sa,statsAway:sb,
+      officialHome:!!(ctx.STANDINGS_MAP && ctx.STANDINGS_MAP.has(clean(a))),
+      officialAway:!!(ctx.STANDINGS_MAP && ctx.STANDINGS_MAP.has(clean(b))),
+      live:!!ctx.league.live,receivedAt:ctx.STANDINGS_MAP && (ctx.STANDINGS_MAP.has(clean(a)) || ctx.STANDINGS_MAP.has(clean(b))) ? ctx.forecastReceivedAt : ctx.retrievedAt,
+      forecast,editorialHome:!!ka,editorialAway:!!kb}),
     date_info: group || ctx.league.label,
     is_world_cup: !ctx.league.live,
     group,
@@ -1432,6 +1439,7 @@ module.exports = async function handler(req, res) {
     }
 
     const data = upcomingResponse(a, b, ctx);
+    data.fixture = fixture ? {id:fixture.id,kickoff:fixture.date,status:fixture.status} : null;
     if (!data.forecast || !fixture) data.ledger = {state:'not_eligible'};
     else {
       try { data.ledger = await recordForecast(fixture,data.forecast,ctx.league.slug,ctx.forecastReceivedAt); }
