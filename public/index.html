@@ -459,7 +459,7 @@ linear-gradient(180deg,#03140d 0%,#06170f 22%,#04121a 62%,#030914 100%)}
   </nav>
   <div class="side-menu-foot">
     <button class="side-menu-item" type="button" id="menuInstallBtn"><i>📲</i><span>Installer l’application</span></button>
-    <div class="side-menu-note">Version 19.3 · 18+ · Aucun pari garanti. Estimations informatives uniquement.</div>
+    <div class="side-menu-note">Version 19.4 · 18+ · Aucun pari garanti. Estimations informatives uniquement.</div>
   </div>
 </aside>
 <div id="pwaInstall" class="pwa-install" role="region" aria-label="Installer l’application"><div class="pwa-install-copy"><b>📲 Installer Pronostics IA Pro</b><span>Accès plein écran depuis ton téléphone.</span></div><button id="pwaInstallBtn" class="pwa-install-btn" type="button">Installer</button></div><div id="pwaStatus" class="pwa-status"></div>
@@ -1073,7 +1073,7 @@ result.innerHTML+=AnalysisFacts.render(data.data_context);if(window.PublicLedger
 }
 var finished=isFinished(data),pick=data.pari_du_jour||{},pronos=data.pronostics||{},analysis=data.analysis||{},edge=analysis.edge||{},pulse=analysis.match_pulse||analysis.probabilities||{},dna=analysis.prediction_dna||{},sim=analysis.simulation_base||{},ti=analysis.team_intel||{},tact=analysis.tactical_intel||{},threats=analysis.threats||[],scores=analysis.score_scenarios||[],matrix=analysis.confidence_matrix||{},reasons=analysis.ai_reasoning_cards||[],lineup=analysis.lineup_impact||{},rel=Number(analysis.reliability||data.niveau_confiance_global||0),bal=typeof pulse.balance==="number"?pulse.balance:typeof pulse.home==="number"&&typeof pulse.away==="number"?(pulse.away-pulse.home)*2:null,pulsePos=Math.max(5,Math.min(95,50+bal*.45));
 savePredictionSnapshotV15(data);var html="";
-html+='<div class="result-card"><div class="result-head"><div class="status '+(finished?"finished":"")+'"><span class="logo-chip"><img src="/logo-pronostics-ia-pro.png" alt=""> ANALYSE DÉTAILLÉE · V19.3</span></div><h2>'+labEsc(data.match||"Match")+'</h2><p>'+labEsc(data.competition||"")+'</p><p>'+labEsc(data.date_info||"")+'</p></div><div class="result-body">';
+html+='<div class="result-card"><div class="result-head"><div class="status '+(finished?"finished":"")+'"><span class="logo-chip"><img src="/logo-pronostics-ia-pro.png" alt=""> ANALYSE DÉTAILLÉE · V19.4</span></div><h2>'+labEsc(data.match||"Match")+'</h2><p>'+labEsc(data.competition||"")+'</p><p>'+labEsc(data.date_info||"")+'</p></div><div class="result-body">';
 html+=uxSummary(data,analysis,pronos);
 html+=AnalysisFacts.render(data.data_context);
 html+='<div class="v10-section"><div class="fold-head"><h4>Pourquoi l’IA ?</h4><button class="fold-btn" type="button" data-fold="whyFold">Afficher</button></div><div id="whyFold" class="fold-body is-collapsed">'+(reasons.length?ccReasons(reasons):'<p class="v10-muted">Aucune explication supplémentaire disponible. Les données utilisées sont détaillées ci-dessus.</p>')+'</div></div>';
