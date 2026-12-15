@@ -1,7 +1,8 @@
 const { verifyLicense, freeAnalysis } = require('../lib/license');
-const VERSION = "V19_2_DATA_TRANSPARENCY";
+const VERSION = "V19_3_GOAL_MARKETS";
 const {buildDataContext}=require('../lib/data-context');
 const {forecast: probabilityForecast} = require('../lib/probabilities');
+const {goalMarkets} = require('../lib/goal-markets');
 const {recordForecast} = require('../lib/ledger');
 
 const { LEAGUES, DEFAULT_LEAGUE, findLeague } = require("./leagues");
@@ -1056,6 +1057,17 @@ function upcomingResponse(a, b, ctx) {
     p.verdict = forecast.method + ' Le résultat reste incertain.';
     p.mode = 'Poisson · expérimental';
   }
+  const goals = goalMarkets(forecast);
+  if(goals){
+    p.btts = goals.btts_yes >= .5 ? 'Oui' : 'Non';
+    p.confBtts = Math.max(goals.btts_yes,goals.btts_no)*100;
+    p.overUnder = goals.over_25 >= .5 ? 'Plus de 2,5 buts' : 'Moins de 2,5 buts';
+    p.confOver = Math.max(goals.over_25,goals.under_25)*100;
+    p.score_scenarios = goals.scores.map(c=>({score:c.home+' - '+c.away,probability:c.probability*100}));
+    p.score = p.score_scenarios[0].score;
+    p.confScore = p.score_scenarios[0].probability;
+    p.scoreRange = null;
+  }
   const classement = tableText(group, ctx);
 
   const editorialContext = ka || kb
@@ -1142,7 +1154,8 @@ function upcomingResponse(a, b, ctx) {
       tactical_intel: p.tactical_intel || null,
       team_intel: p.team_intel || null,
       threats: p.threats || [],
-      score_scenarios: p.score_scenarios || [],
+      goal_markets: goals,
+      score_scenarios: goals ? p.score_scenarios : [],
       scenario_tree: p.scenario_tree || [],
       model_limits: p.model_limits || [],
       edge: p.edge || null,
