@@ -1,4 +1,4 @@
-const CACHE_NAME="pronostics-ia-v19-2-facts";
+const CACHE_NAME="pronostics-ia-v19-3-goals";
 const APP_SHELL=["/","/index.html","/v18.css","/dashboard-utils.js","/analysis-facts.js","/ledger.js","/manifest.webmanifest","/logo-pronostics-ia-pro.png","/logo-mark.png","/logo-pronostics-ia-pro.png","/icons/icon-192.png","/icons/icon-512.png","/icons/maskable-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE_NAME).then(c=>Promise.all(APP_SHELL.map(u=>c.add(u).catch(()=>null)))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

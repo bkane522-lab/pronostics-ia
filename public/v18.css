@@ -85,3 +85,12 @@
 .local-history-details .track-entry-top{align-items:flex-start;flex-wrap:wrap;gap:7px}.local-history-details .track-entry{padding:12px}
 .cc-matrix-row .unknown-score{font-size:10px;color:var(--muted);text-align:right;width:auto}
 @media(max-width:350px){.fact-teams{grid-template-columns:1fr}.fact-row{gap:7px}.fact-state{font-size:9px;max-width:80px}}
+
+/* V19.3: keep numeric values intact on narrow displays. */
+.fact-team dl div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px}
+.fact-team dt{min-width:0}.fact-team dd{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.lab-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible!important;gap:8px}
+.lab-tabs .lab-tab{min-width:0!important;width:100%;white-space:nowrap;padding:10px 6px}
+@media(max-width:430px){.fact-teams{grid-template-columns:1fr}}
+
+.goal-market-list{margin:12px 0 0}.goal-market-list>div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px}.goal-market-list dt{color:var(--muted)}.goal-market-list dd{margin:0;color:var(--green);font-weight:800;white-space:nowrap}
