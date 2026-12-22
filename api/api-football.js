@@ -89,6 +89,14 @@ async function getSeasonFixtures(leagueCode) {
   return fixtures;
 }
 
+// One shared date-window request for the home overview, not one season per league.
+async function getGlobalFixtures(period){
+ const json=await footballDataFetch('/matches?dateFrom='+encodeURIComponent(period.date_from)+'&dateTo='+encodeURIComponent(period.date_to_exclusive));
+ if(!Array.isArray(json.matches)||(json.resultSet&&Number.isInteger(json.resultSet.count)&&json.resultSet.count!==json.matches.length))throw new Error('Calendrier global incomplet');
+ const rows=json.matches.map(m=>({...mapFixtureRow(m),competitionCode:m.competition&&m.competition.code||''}));
+ rows.retrievedAt=json.retrievedAt;return rows;
+}
+
 // Fonctions pures (pas d'appel réseau) : on leur passe la liste déjà
 // récupérée par getSeasonFixtures.
 function filterRecentFixtures(allFixtures, count) {
@@ -130,4 +138,4 @@ async function getStandings(leagueCode) {
   return blocks;
 }
 
-module.exports = { getSeasonFixtures, filterRecentFixtures, filterUpcomingFixtures, getStandings, statusToLabel };
+module.exports = { getGlobalFixtures, getSeasonFixtures, filterRecentFixtures, filterUpcomingFixtures, getStandings, statusToLabel };

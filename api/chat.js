@@ -1,7 +1,9 @@
 const { verifyLicense, freeAnalysis } = require('../lib/license');
-const VERSION = "V19_3_GOAL_MARKETS";
+const VERSION = "V19_5_GLOBAL_HOME";
 const {buildDataContext}=require('../lib/data-context');
 const {forecast: probabilityForecast} = require('../lib/probabilities');
+const {overviewWindow,buildOverview}=require('../lib/overview');
+const {getGlobalFixtures}=require('./api-football');
 const {goalMarkets} = require('../lib/goal-markets');
 const {recordForecast} = require('../lib/ledger');
 
@@ -1387,6 +1389,12 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") {
       const leagueSlug = url.searchParams.get("league") || DEFAULT_LEAGUE;
 
+      if (url.searchParams.get("dashboard") === "1" && leagueSlug === 'all') {
+        try {
+          const period=overviewWindow(),fixtures=await getGlobalFixtures(period);
+          return res.status(200).json({...buildOverview(fixtures,period),version:VERSION});
+        } catch (_) {return res.status(503).json({data_loaded:false,error:'Vue globale temporairement indisponible. Actualise ou choisis un championnat.'});}
+      }
       if (url.searchParams.get("dashboard") === "1") {
         const ctx = await loadContext(leagueSlug);
         return res.status(200).json(dashboardResponse(ctx));
@@ -1410,6 +1418,7 @@ module.exports = async function handler(req, res) {
     }
 
     const body = parseBody(req);
+    if(body.league==='all')return res.status(400).json({error:'Choisis une rencontre ou un championnat pour lancer l’analyse.'});
     let pro = false;
     if (body.licenseKey || body.license_key) {
       const license = await verifyLicense(body);
