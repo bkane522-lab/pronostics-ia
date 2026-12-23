@@ -9,6 +9,8 @@ const API_BASE = "https://api.football-data.org/v4";
 
 // Cache mémoire très simple : vit tant que l'instance serverless reste "chaude".
 const CACHE = new Map();
+const IN_FLIGHT = new Map();
+let cooldownUntil = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 function cacheGet(key) {
@@ -32,6 +34,9 @@ async function footballDataFetch(path) {
   const cached = cacheGet(url);
   if (cached) return cached;
 
+  if(IN_FLIGHT.has(url))return IN_FLIGHT.get(url);
+  if(Date.now()<cooldownUntil){const error=new Error('Fournisseur temporairement limité. Réessaie dans un instant.');error.code='HTTP_429';throw error;}
+  const pending=(async()=>{
   let res;
   try {
     res = await fetch(url, { headers: { "X-Auth-Token": apiKey }, signal: AbortSignal.timeout(10000) });
@@ -41,6 +46,11 @@ async function footballDataFetch(path) {
     throw err;
   }
   if (!res.ok) {
+    if(res.status===429){
+      const retry=res.headers&&res.headers.get('retry-after');
+      const seconds=retry!==null&&retry!==undefined&&/^\d+$/.test(retry)?Number(retry):30;
+      cooldownUntil=Date.now()+Math.max(1000,Math.min(120000,seconds*1000));
+    }
     let detail = "";
     try { const body = await res.json(); detail = body && body.message ? " : " + body.message : ""; } catch (e) {}
     const err = new Error("Erreur football-data.org (HTTP " + res.status + ")" + detail);
@@ -48,9 +58,13 @@ async function footballDataFetch(path) {
     throw err;
   }
   const json = await res.json();
+  if(!json||typeof json!=='object'||Array.isArray(json))throw new Error('Réponse fournisseur invalide');
   json.retrievedAt = new Date().toISOString();
   cacheSet(url, json);
   return json;
+  })();
+  IN_FLIGHT.set(url,pending);
+  try{return await pending;}finally{IN_FLIGHT.delete(url);}
 }
 
 function statusToLabel(status) {
@@ -86,6 +100,7 @@ async function getSeasonFixtures(leagueCode) {
   const json = await footballDataFetch("/competitions/" + leagueCode + "/matches");
   const fixtures = (json.matches || []).map(mapFixtureRow);
   fixtures.retrievedAt = json.retrievedAt;
+  fixtures.competitionLabel=json.competition&&json.competition.name||null;
   return fixtures;
 }
 
@@ -93,7 +108,7 @@ async function getSeasonFixtures(leagueCode) {
 async function getGlobalFixtures(period){
  const json=await footballDataFetch('/matches?dateFrom='+encodeURIComponent(period.date_from)+'&dateTo='+encodeURIComponent(period.date_to_exclusive));
  if(!Array.isArray(json.matches)||(json.resultSet&&Number.isInteger(json.resultSet.count)&&json.resultSet.count!==json.matches.length))throw new Error('Calendrier global incomplet');
- const rows=json.matches.map(m=>({...mapFixtureRow(m),competitionCode:m.competition&&m.competition.code||''}));
+ const rows=json.matches.map(m=>({...mapFixtureRow(m),competitionCode:m.competition&&m.competition.code||'',competition:m.competition||null}));
  rows.retrievedAt=json.retrievedAt;return rows;
 }
 
@@ -112,6 +127,12 @@ function filterUpcomingFixtures(allFixtures, count, now = Date.now()) {
     .filter(f => ["SCHEDULED", "TIMED"].includes(f.status) && Number.isFinite(Date.parse(f.date)) && Date.parse(f.date) > now)
     .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0))
     .slice(0, count || 15);
+}
+
+async function getCompetitions(){
+ const json=await footballDataFetch('/competitions');
+ if(!Array.isArray(json.competitions))throw new Error('Catalogue invalide');
+ return json.competitions;
 }
 
 async function getStandings(leagueCode) {
@@ -138,4 +159,4 @@ async function getStandings(leagueCode) {
   return blocks;
 }
 
-module.exports = { getGlobalFixtures, getSeasonFixtures, filterRecentFixtures, filterUpcomingFixtures, getStandings, statusToLabel };
+module.exports = { getCompetitions, getGlobalFixtures, getSeasonFixtures, filterRecentFixtures, filterUpcomingFixtures, getStandings, statusToLabel };

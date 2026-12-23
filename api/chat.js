@@ -1,13 +1,13 @@
 const { verifyLicense, freeAnalysis } = require('../lib/license');
-const VERSION = "V19_5_GLOBAL_HOME";
+const VERSION = "V19_7_MOTION_CATALOGUE";
 const {buildDataContext}=require('../lib/data-context');
 const {forecast: probabilityForecast} = require('../lib/probabilities');
 const {overviewWindow,buildOverview}=require('../lib/overview');
-const {getGlobalFixtures}=require('./api-football');
+const {getGlobalFixtures,getCompetitions}=require('./api-football');
 const {goalMarkets} = require('../lib/goal-markets');
 const {recordForecast} = require('../lib/ledger');
 
-const { LEAGUES, DEFAULT_LEAGUE, findLeague } = require("./leagues");
+const { LEAGUES, DEFAULT_LEAGUE, findLeague, resolveLeague, buildCatalogue } = require("./leagues");
 const {
   getSeasonFixtures,
   filterRecentFixtures,
@@ -1194,7 +1194,7 @@ function dashboardResponse(ctx) {
     source: ctx.league.live ? "football-data.org" : "Données statiques",
     retrieved_at: ctx.retrievedAt || null,
     data_loaded: ctx.loadError ? false : true,
-    load_error: ctx.loadError,
+    load_error: ctx.loadError ? (ctx.loadErrorCode==='HTTP_403'?'Cette compétition n’est pas incluse dans l’accès du fournisseur.':'Données de cette compétition temporairement indisponibles.') : '',
     results_count: ctx.RESULTS.length,
     upcoming_count: ctx.UPCOMING.length,
     recent: ctx.RESULTS.slice(-10).reverse().map(makeMatch),
@@ -1254,7 +1254,7 @@ function errorResponse(message, leagueSlug) {
 }
 
 async function loadContext(leagueSlug) {
-  const league = findLeague(leagueSlug);
+  let league = resolveLeague(leagueSlug)||findLeague(DEFAULT_LEAGUE);
 
   // Trophée des Champions 2026-2027 :
   // match officiel Lens - PSG ajouté manuellement, tout en réutilisant
@@ -1338,6 +1338,7 @@ async function loadContext(leagueSlug) {
       getSeasonFixtures(league.code)
     ]);
 
+    league={...league,label:seasonFixtures.competitionLabel||league.label};
     const recent = filterRecentFixtures(seasonFixtures, 30);
     const upcoming = filterUpcomingFixtures(seasonFixtures, 15);
 
@@ -1371,6 +1372,7 @@ async function loadContext(leagueSlug) {
     return {
       league,
       loadError: e.message || "Erreur football-data.org",
+      loadErrorCode:e.code||null,
       dataVersion: "DATA_NON_CHARGEE",
       GROUPS: [],
       RESULTS: [],
@@ -1391,13 +1393,17 @@ module.exports = async function handler(req, res) {
 
       if (url.searchParams.get("dashboard") === "1" && leagueSlug === 'all') {
         try {
-          const period=overviewWindow(),fixtures=await getGlobalFixtures(period);
-          return res.status(200).json({...buildOverview(fixtures,period),version:VERSION});
+          const period=overviewWindow();
+          const [fixtures,catalogue]=await Promise.all([getGlobalFixtures(period),getCompetitions().catch(()=>null)]);
+          return res.status(200).json({...buildOverview(fixtures,period,Date.now(),catalogue),version:VERSION});
         } catch (_) {return res.status(503).json({data_loaded:false,error:'Vue globale temporairement indisponible. Actualise ou choisis un championnat.'});}
       }
       if (url.searchParams.get("dashboard") === "1") {
-        const ctx = await loadContext(leagueSlug);
-        return res.status(200).json(dashboardResponse(ctx));
+        if(!resolveLeague(leagueSlug))return res.status(400).json({data_loaded:false,error:'Compétition non reconnue.'});
+        const [ctx,catalogue]=await Promise.all([loadContext(leagueSlug),getCompetitions().catch(()=>null)]);
+        const data=dashboardResponse(ctx);data.leagues=buildCatalogue(catalogue);data.catalogue_state=catalogue?'confirmed':'unavailable';
+        if(!ctx.loadError){const entry={...ctx.league,available:true};const i=data.leagues.findIndex(l=>l.slug===entry.slug);if(i<0)data.leagues.push(entry);else data.leagues[i]={...data.leagues[i],...entry};}
+        return res.status(200).json(data);
       }
 
       return res.status(200).json({
@@ -1418,6 +1424,7 @@ module.exports = async function handler(req, res) {
     }
 
     const body = parseBody(req);
+    if(body.league&&body.league!=='all'&&!resolveLeague(body.league))return res.status(400).json({error:'Compétition non reconnue.'});
     if(body.league==='all')return res.status(400).json({error:'Choisis une rencontre ou un championnat pour lancer l’analyse.'});
     let pro = false;
     if (body.licenseKey || body.license_key) {
